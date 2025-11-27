@@ -20,7 +20,7 @@ export type Rect = { top: number; right: number; bottom: number; left: number };
 type BaseInteraction = {
   items: Item[];
   setItems: React.Dispatch<React.SetStateAction<Item[]>>;
-  canvasRect: DOMRect | null;
+  canvasRect: DOMRect;
 };
 
 export type ItemInteraction = BaseInteraction & {

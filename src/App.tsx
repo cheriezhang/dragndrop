@@ -1,9 +1,12 @@
 import interact from "interactjs";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
-import { COLORS } from "./constants";
+import ShapeItem from "./ShapeItem";
 import type { Item } from "./types";
 import {
+  cleanupItemDraggable,
+  cleanupItemResize,
+  cleanupTemplateDraggable,
   setupItemDraggable,
   setupItemResize,
   setupTemplateDraggable,
@@ -15,8 +18,14 @@ function App() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const templateRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
+  const canvasRectRef = useRef<DOMRect | null>(null);
 
-  // Handle click outside
+  // 使用 useCallback 缓存事件处理函数
+  const handleSelectItem = useCallback((id: string) => {
+    setSelectedId(id);
+  }, []);
+
+  // click outside
   useEffect(() => {
     const handleClick = (event: MouseEvent) => {
       // 如果点击的不是 item，取消选中
@@ -34,10 +43,28 @@ function App() {
     };
   }, []);
 
+  // 缓存画布矩形，避免重复查询 DOM
+  useEffect(() => {
+    const updateCanvasRect = () => {
+      if (canvasRef.current) {
+        canvasRectRef.current = canvasRef.current.getBoundingClientRect();
+      }
+    };
+
+    updateCanvasRect();
+    window.addEventListener("resize", updateCanvasRect);
+
+    return () => {
+      window.removeEventListener("resize", updateCanvasRect);
+    };
+  }, []);
+
   useEffect(() => {
     if (!templateRef.current || !canvasRef.current) return;
-    const canvasRect = canvasRef.current.getBoundingClientRect();
+    const canvasRect =
+      canvasRectRef.current || canvasRef.current.getBoundingClientRect();
 
+    // 设置模板拖拽（只需要设置一次）
     setupTemplateDraggable({
       items,
       setItems,
@@ -45,6 +72,7 @@ function App() {
       canvasRect,
     });
 
+    // 设置画布为放置区域
     interact(".canvas").dropzone({
       accept: ".draggable-item",
       overlap: 1,
@@ -52,14 +80,15 @@ function App() {
 
     items.forEach((item) => {
       setupItemDraggable({ item, items, setItems, canvasRect });
-      setupItemResize({ item, setItems, canvasRect });
+      setupItemResize({ item, items, setItems, canvasRect });
     });
 
     return () => {
-      interact(".draggable-template").unset();
+      cleanupTemplateDraggable();
       interact(".canvas").unset();
       items.forEach((item) => {
-        interact(`#${item.id}`).unset();
+        cleanupItemDraggable(item.id);
+        cleanupItemResize(item.id);
       });
     };
   }, [items]);
@@ -79,25 +108,13 @@ function App() {
       <div ref={canvasRef} id="canvas" className="canvas">
         <h3>Drag & Drop Here</h3>
         {items.map((item, idx) => (
-          <div
+          <ShapeItem
             key={item.id}
-            id={item.id}
-            className={`draggable-item rect ${
-              selectedId === item.id ? "selected" : ""
-            }`}
-            onClick={() => setSelectedId(item.id)}
-            style={{
-              transform: `translate(${item.x}px, ${item.y}px)`,
-              width: `${item.width}px`,
-              height: `${item.height}px`,
-              backgroundColor: COLORS[idx % COLORS.length],
-              zIndex: `${100 + idx}`,
-            }}
-            data-x={item.x}
-            data-y={item.y}
-          >
-            {idx}
-          </div>
+            item={item}
+            index={idx}
+            isSelected={selectedId === item.id}
+            onSelect={handleSelectItem}
+          />
         ))}
       </div>
     </div>
